@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SATELLITE POVERTY INDEX</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            background: #000510;
+            color: #00ffff;
+            font-family: "Courier New", monospace;
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        /* Loading Screen */
+        #loading {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: #000510;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        #loading h1 {
+            font-size: 2.5rem;
+            color: #fff;
+            text-shadow: 0 0 30px #00ffff;
+            letter-spacing: 8px;
+            margin-bottom: 10px;
+        }
+        #loading p {
+            color: rgba(0,255,255,0.6);
+            letter-spacing: 4px;
+            margin-bottom: 40px;
+            font-size: 0.8rem;
+        }
+        .radar {
+            width: 120px; height: 120px;
+            border: 2px solid #00ffff;
+            border-radius: 50%;
+            position: relative;
+            margin-bottom: 30px;
+            box-shadow: 0 0 20px #00ffff;
+        }
+        .radar::before {
+            content: "";
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 50%; height: 2px;
+            background: linear-gradient(to right, transparent, #00ffff);
+            transform-origin: left center;
+            animation: radar-spin 2s linear infinite;
+        }
+        .radar::after {
+            content: "";
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 6px; height: 6px;
+            background: #00ffff;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 10px #00ffff;
+        }
+        @keyframes radar-spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .loading-bar {
+            width: 300px; height: 2px;
+            background: rgba(0,255,255,0.2);
+            position: relative;
+            overflow: hidden;
+        }
+        .loading-bar::after {
+            content: "";
+            position: absolute;
+            top: 0; left: -100%;
+            width: 100%; height: 100%;
+            background: #00ffff;
+            animation: loading 2s linear infinite;
+        }
+        @keyframes loading {
+            to { left: 100%; }
+        }
+        #loading-text {
+            margin-top: 15px;
+            font-size: 0.7rem;
+            color: rgba(0,255,255,0.5);
+            letter-spacing: 2px;
+        }
+
+        /* Header */
+        #header {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            height: 55px;
+            background: rgba(0,5,20,0.95);
+            border-bottom: 1px solid rgba(0,255,255,0.3);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+            z-index: 1000;
+            box-shadow: 0 0 20px rgba(0,255,255,0.1);
+        }
+        #header h1 {
+            font-size: 1.1rem;
+            color: #fff;
+            text-shadow: 0 0 15px #00ffff;
+            letter-spacing: 4px;
+        }
+        #header-stats {
+            display: flex;
+            gap: 30px;
+        }
+        .stat-pill {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: 0.65rem;
+            color: rgba(0,255,255,0.6);
+            letter-spacing: 1px;
+        }
+        .stat-pill span {
+            font-size: 1rem;
+            color: #00ffff;
+            font-weight: bold;
+        }
+        #header-right {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        #search-box {
+            background: rgba(0,255,255,0.05);
+            border: 1px solid rgba(0,255,255,0.3);
+            color: #00ffff;
+            padding: 6px 12px;
+            font-family: "Courier New";
+            font-size: 0.75rem;
+            width: 200px;
+            outline: none;
+            letter-spacing: 1px;
+        }
+        #search-box::placeholder { color: rgba(0,255,255,0.3); }
+        #search-box:focus { border-color: #00ffff; box-shadow: 0 0 10px rgba(0,255,255,0.2); }
+
+        /* Map */
+        #map {
+            position: fixed;
+            top: 55px; left: 0; right: 320px; bottom: 0;
+        }
+        .leaflet-container { background: #000510 !important; }
+        .leaflet-tile { filter: brightness(0.25) saturate(0.3) !important; }
+        .leaflet-popup-content-wrapper {
+            background: rgba(0,15,40,0.97) !important;
+            border: 1px solid #00ffff !important;
+            border-radius: 0 !important;
+            box-shadow: 0 0 20px #00ffff !important;
+        }
+        .leaflet-popup-tip { background: #00ffff !important; }
+        .leaflet-popup-content {
+            color: #00ffff !important;
+            font-family: "Courier New" !important;
+            font-size: 11px !important;
+            margin: 12px !important;
+        }
+        .leaflet-control-zoom a {
+            background: rgba(0,15,40,0.9) !important;
+            color: #00ffff !important;
+            border: 1px solid #00ffff !important;
+        }
+
+        /* Right Panel */
+        #panel {
+            position: fixed;
+            top: 55px; right: 0;
+            width: 320px; bottom: 0;
+            background: rgba(0,5,20,0.97);
+            border-left: 1px solid rgba(0,255,255,0.2);
+            overflow-y: auto;
+            padding: 15px;
+            z-index: 500;
+        }
+        .panel-section {
+            border: 1px solid rgba(0,255,255,0.2);
+            padding: 12px;
+            margin-bottom: 12px;
+        }
+        .panel-title {
+            font-size: 0.65rem;
+            color: rgba(0,255,255,0.5);
+            letter-spacing: 3px;
+            margin-bottom: 10px;
+            border-bottom: 1px solid rgba(0,255,255,0.1);
+            padding-bottom: 6px;
+        }
+
+        /* Legend */
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
+            font-size: 0.7rem;
+            color: rgba(0,255,255,0.8);
+        }
+        .legend-dot {
+            width: 12px; height: 12px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        /* Country List */
+        .country-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 5px 0;
+            border-bottom: 1px solid rgba(0,255,255,0.05);
+            cursor: pointer;
+            font-size: 0.7rem;
+            transition: all 0.2s;
+        }
+        .country-item:hover {
+            color: #fff;
+            background: rgba(0,255,255,0.05);
+            padding-left: 5px;
+        }
+        .poverty-bar {
+            height: 3px;
+            margin-top: 2px;
+            border-radius: 2px;
+        }
+
+        /* Chart */
+        #chart-container {
+            height: 150px;
+            position: relative;
+        }
+
+        /* Filter buttons */
+        .filter-btn {
+            background: transparent;
+            border: 1px solid rgba(0,255,255,0.3);
+            color: rgba(0,255,255,0.6);
+            padding: 4px 8px;
+            font-family: "Courier New";
+            font-size: 0.6rem;
+            cursor: pointer;
+            margin: 2px;
+            letter-spacing: 1px;
+            transition: all 0.2s;
+        }
+        .filter-btn:hover, .filter-btn.active {
+            background: rgba(0,255,255,0.1);
+            border-color: #00ffff;
+            color: #00ffff;
+        }
+
+        /* Selected country panel */
+        #selected-country {
+            display: none;
+        }
+        .big-number {
+            font-size: 2rem;
+            color: #fff;
+            text-shadow: 0 0 15px #00ffff;
+            font-weight: bold;
+        }
+        .metric-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.65rem;
+            padding: 3px 0;
+            border-bottom: 1px solid rgba(0,255,255,0.05);
+            color: rgba(0,255,255,0.7);
+        }
+        .metric-val { color: #fff; }
+
+        /* Scrollbar */
+        #panel::-webkit-scrollbar { width: 3px; }
+        #panel::-webkit-scrollbar-track { background: transparent; }
+        #panel::-webkit-scrollbar-thumb { background: rgba(0,255,255,0.3); }
+
+        /* Pulse animation for dots */
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+        
+        /* Zoom hint */
+        #zoom-hint {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,15,40,0.9);
+            border: 1px solid rgba(0,255,255,0.3);
+            padding: 6px 15px;
+            font-size: 0.65rem;
+            color: rgba(0,255,255,0.6);
+            letter-spacing: 2px;
+            z-index: 800;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Loading Screen -->
+<div id="loading">
+    <div class="radar"></div>
+    <h1>SATELLITE POVERTY INDEX</h1>
+    <p>NEURAL NETWORK · WORLD BANK DATA · 31 NATIONS</p>
+    <div class="loading-bar"></div>
+    <div id="loading-text">INITIALIZING SCAN...</div>
+</div>
+
+<!-- Header -->
+<div id="header">
+    <h1>◈ SATELLITE POVERTY INDEX</h1>
+    <div id="header-stats">
+        <div class="stat-pill"><span>5,000</span>REGIONS</div>
+        <div class="stat-pill"><span>31</span>COUNTRIES</div>
+        <div class="stat-pill"><span>2015-2024</span>TIMELINE</div>
+        <div class="stat-pill"><span id="avg-poverty">--</span>AVG INDEX</div>
+    </div>
+    <div id="header-right">
+        <input type="text" id="search-box" placeholder="◈ SEARCH COUNTRY...">
+    </div>
+</div>
+
+<!-- Map -->
+<div id="map"></div>
+
+<!-- Zoom hint -->
+<div id="zoom-hint">◈ ZOOM IN TO SEE REGIONAL DATA</div>
+
+<!-- Right Panel -->
+<div id="panel">
+    
+    <!-- Legend -->
+    <div class="panel-section">
+        <div class="panel-title">◈ POVERTY INDEX SCALE</div>
+        <div class="legend-item">
+            <div class="legend-dot" style="background:#00ff88;box-shadow:0 0 6px #00ff88"></div>
+            <span>LOW POVERTY &nbsp;&nbsp;&nbsp;[0.0 - 0.2]</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-dot" style="background:#00ffff;box-shadow:0 0 6px #00ffff"></div>
+            <span>MODERATE LOW [0.2 - 0.4]</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-dot" style="background:#ffff00;box-shadow:0 0 6px #ffff00"></div>
+            <span>MODERATE &nbsp;&nbsp;&nbsp;&nbsp;[0.4 - 0.6]</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-dot" style="background:#ff6600;box-shadow:0 0 6px #ff6600"></div>
+            <span>HIGH POVERTY [0.6 - 0.8]</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-dot" style="background:#ff0044;box-shadow:0 0 6px #ff0044"></div>
+            <span>EXTREME &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[0.8 - 1.0]</span>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="panel-section">
+        <div class="panel-title">◈ FILTER BY LEVEL</div>
+        <button class="filter-btn active" onclick="filterMap('all')">ALL</button>
+        <button class="filter-btn" onclick="filterMap('low')">LOW</button>
+        <button class="filter-btn" onclick="filterMap('moderate')">MODERATE</button>
+        <button class="filter-btn" onclick="filterMap('high')">HIGH</button>
+        <button class="filter-btn" onclick="filterMap('extreme')">EXTREME</button>
+    </div>
+
+    <!-- Selected Country -->
+    <div class="panel-section" id="selected-country">
+        <div class="panel-title">◈ SELECTED REGION</div>
+        <div id="country-name" style="font-size:1rem;color:#fff;margin-bottom:8px;text-shadow:0 0 10px #00ffff;"></div>
+        <div class="big-number" id="country-poverty">--</div>
+        <div style="font-size:0.6rem;color:rgba(0,255,255,0.4);margin-bottom:10px;">POVERTY INDEX</div>
+        <div id="country-metrics"></div>
+        <div style="margin-top:10px;">
+            <div class="panel-title">◈ TREND 2015-2024</div>
+            <div id="chart-container">
+                <canvas id="trendChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Country Rankings -->
+    <div class="panel-section">
+        <div class="panel-title">◈ COUNTRY RANKINGS</div>
+        <div id="country-list"></div>
+    </div>
+
+</div>
+
+<script>
+let map, allMarkers = [], countryLayers = {}, trendChart = null;
+let countriesData = [], regionsData = [], timeseriesData = [];
+let currentZoom = 3;
+let activeFilter = "all";
+
+// Colors
+function getColor(val) {
+    if (val < 0.2) return "#00ff88";
+    if (val < 0.4) return "#00ffff";
+    if (val < 0.6) return "#ffff00";
+    if (val < 0.8) return "#ff6600";
+    return "#ff0044";
+}
+
+// Init map
+function initMap() {
+    map = L.map("map", { zoomControl: true, attributionControl: false }).setView([5, 50], 3);
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+        maxZoom: 19
+    }).addTo(map);
+
+    map.on("zoomend", function() {
+        currentZoom = map.getZoom();
+        updateMapDisplay();
+        updateZoomHint();
+    });
+}
+
+function updateZoomHint() {
+    const hint = document.getElementById("zoom-hint");
+    if (currentZoom >= 6) {
+        hint.textContent = "◈ SHOWING REGIONAL DATA · CLICK DOT FOR DETAILS";
+    } else {
+        hint.textContent = "◈ ZOOM IN TO SEE REGIONAL DATA";
+    }
+}
+
+// Load all data
+async function loadData() {
+    updateLoadingText("CONNECTING TO WORLD BANK API...");
+    countriesData = await fetch("/api/countries").then(r => r.json());
+    
+    updateLoadingText("LOADING REGIONAL SCAN DATA...");
+    regionsData = await fetch("/api/regions").then(r => r.json());
+    
+    updateLoadingText("PROCESSING TIME SERIES...");
+    timeseriesData = await fetch("/api/timeseries").then(r => r.json());
+    
+    updateLoadingText("RENDERING NEURAL NETWORK OUTPUT...");
+    
+    // Calculate avg poverty
+    const avg = countriesData.reduce((s, c) => s + c.poverty_mean, 0) / countriesData.length;
+    document.getElementById("avg-poverty").textContent = avg.toFixed(3);
+    
+    renderCountryLayer();
+    renderCountryList();
+    
+    updateLoadingText("SCAN COMPLETE");
+    setTimeout(() => {
+        document.getElementById("loading").style.opacity = "0";
+        document.getElementById("loading").style.transition = "opacity 0.8s";
+        setTimeout(() => document.getElementById("loading").style.display = "none", 800);
+    }, 500);
+}
+
+function updateLoadingText(text) {
+    document.getElementById("loading-text").textContent = text;
+}
+
+// Render country heatmap (zoomed out)
+function renderCountryLayer() {
+    // Clear existing
+    Object.values(countryLayers).forEach(l => map.removeLayer(l));
+    countryLayers = {};
+    
+    countriesData.forEach(country => {
+        if (!passesFilter(country.poverty_mean)) return;
+        
+        const color = getColor(country.poverty_mean);
+        const size = 18 + (country.poverty_mean * 20);
+        
+        const marker = L.circleMarker(
+            [country.lat, country.lon],
+            {
+                radius: size,
+                color: color,
+                fillColor: color,
+                fillOpacity: 0.25,
+                weight: 1.5,
+                opacity: 0.8
+            }
+        );
+
+        // Inner dot
+        const innerMarker = L.circleMarker(
+            [country.lat, country.lon],
+            {
+                radius: 6,
+                color: color,
+                fillColor: color,
+                fillOpacity: 0.9,
+                weight: 1
+            }
+        );
+
+        // Label
+        const label = L.marker([country.lat, country.lon], {
+            icon: L.divIcon({
+                html: `<div style="color:${color};font-family:Courier New;font-size:10px;font-weight:bold;text-shadow:0 0 8px ${color};white-space:nowrap;margin-top:${size+5}px;">${country.country.toUpperCase()}</div>`,
+                iconAnchor: [0, 0],
+                className: ""
+            })
+        });
+
+        marker.on("click", () => selectCountry(country));
+        innerMarker.on("click", () => selectCountry(country));
+
+        countryLayers[country.country + "_outer"] = marker;
+        countryLayers[country.country + "_inner"] = innerMarker;
+        countryLayers[country.country + "_label"] = label;
+
+        if (currentZoom < 6) {
+            marker.addTo(map);
+            innerMarker.addTo(map);
+            label.addTo(map);
+        }
+    });
+}
+
+// Render region dots (zoomed in)
+function renderRegionDots() {
+    allMarkers.forEach(m => map.removeLayer(m));
+    allMarkers = [];
+
+    const bounds = map.getBounds();
+    const visible = regionsData.filter(r => {
+        if (!bounds.contains([r.latitude, r.longitude])) return false;
+        if (!passesFilter(r.predicted_poverty)) return false;
+        return true;
+    });
+
+    // Max 1000 dots for performance
+    const sample = visible.slice(0, 1000);
+
+    sample.forEach(region => {
+        const color = getColor(region.predicted_poverty);
+        const marker = L.circleMarker(
+            [region.latitude, region.longitude],
+            {
+                radius: 4,
+                color: color,
+                fillColor: color,
+                fillOpacity: 0.85,
+                weight: 0.5
+            }
+        ).bindPopup(`
+            <b style="color:#fff;font-size:13px;">◈ REGION ${String(region.region_id).padStart(4,"0")}</b><br>
+            ─────────────────<br>
+            ▸ COUNTRY &nbsp;: ${region.country.toUpperCase()}<br>
+            ▸ POV INDEX: ${region.predicted_poverty.toFixed(4)}<br>
+            ▸ NIGHT LIT: ${region.night_light_intensity.toFixed(3)}<br>
+            ▸ URBAN DNS: ${region.urban_density.toFixed(3)}<br>
+            ▸ ROAD DNS : ${region.road_density.toFixed(3)}<br>
+            ─────────────────<br>
+            <small style="color:rgba(0,255,255,0.5);">◈ WORLD BANK API</small>
+        `);
+        marker.addTo(map);
+        allMarkers.push(marker);
+    });
+}
+
+// Update display based on zoom
+function updateMapDisplay() {
+    if (currentZoom >= 6) {
+        // Hide country layers, show dots
+        Object.values(countryLayers).forEach(l => map.removeLayer(l));
+        renderRegionDots();
+    } else {
+        // Show country layers, hide dots
+        allMarkers.forEach(m => map.removeLayer(m));
+        renderCountryLayer();
+    }
+}
+
+// Select country
+function selectCountry(country) {
+    const panel = document.getElementById("selected-country");
+    panel.style.display = "block";
+    
+    document.getElementById("country-name").textContent = 
+        "◈ " + country.country.toUpperCase();
+    document.getElementById("country-poverty").textContent = 
+        country.poverty_mean.toFixed(4);
+    document.getElementById("country-poverty").style.color = 
+        getColor(country.poverty_mean);
+    
+    document.getElementById("country-metrics").innerHTML = `
+        <div class="metric-row">
+            <span>NIGHT LIGHT</span>
+            <span class="metric-val">${country.night_light.toFixed(3)}</span>
+        </div>
+        <div class="metric-row">
+            <span>URBAN DENSITY</span>
+            <span class="metric-val">${country.urban_density.toFixed(3)}</span>
+        </div>
+        <div class="metric-row">
+            <span>ROAD DENSITY</span>
+            <span class="metric-val">${country.road_density.toFixed(3)}</span>
+        </div>
+        <div class="metric-row">
+            <span>WATER ACCESS</span>
+            <span class="metric-val">${country.water_access.toFixed(3)}</span>
+        </div>
+        <div class="metric-row">
+            <span>POV MIN</span>
+            <span class="metric-val">${country.poverty_min.toFixed(4)}</span>
+        </div>
+        <div class="metric-row">
+            <span>POV MAX</span>
+            <span class="metric-val">${country.poverty_max.toFixed(4)}</span>
+        </div>
+    `;
+    
+    // Trend chart
+    const countryTS = timeseriesData
+        .filter(d => d.country === country.country)
+        .sort((a, b) => a.year - b.year);
+    
+    const labels = countryTS.map(d => d.year);
+    const values = countryTS.map(d => d.predicted_poverty);
+    const color = getColor(country.poverty_mean);
+    
+    if (trendChart) trendChart.destroy();
+    
+    const ctx = document.getElementById("trendChart").getContext("2d");
+    trendChart = new Chart(ctx, {
+        type: "line",
+        data: {
+            labels: labels,
+            datasets: [{
+                data: values,
+                borderColor: color,
+                backgroundColor: color + "22",
+                borderWidth: 2,
+                pointRadius: 3,
+                pointBackgroundColor: color,
+                fill: true,
+                tension: 0.4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: {
+                    ticks: { color: "rgba(0,255,255,0.5)", font: { family: "Courier New", size: 9 } },
+                    grid: { color: "rgba(0,255,255,0.05)" }
+                },
+                y: {
+                    ticks: { color: "rgba(0,255,255,0.5)", font: { family: "Courier New", size: 9 } },
+                    grid: { color: "rgba(0,255,255,0.05)" }
+                }
+            }
+        }
+    });
+
+    // Fly to country
+    map.flyTo([country.lat, country.lon], 5, { duration: 1.5 });
+    panel.scrollIntoView({ behavior: "smooth" });
+}
+
+// Country list
+function renderCountryList() {
+    const sorted = [...countriesData].sort((a, b) => b.poverty_mean - a.poverty_mean);
+    const html = sorted.map((c, i) => {
+        const color = getColor(c.poverty_mean);
+        const width = (c.poverty_mean * 100).toFixed(0);
+        return `
+            <div class="country-item" onclick="selectCountry(${JSON.stringify(c).replace(/"/g, "&quot;")})">
+                <div>
+                    <div>${i+1}. ${c.country.toUpperCase()}</div>
+                    <div class="poverty-bar" style="width:${width}%;background:${color};opacity:0.6;"></div>
+                </div>
+                <div style="color:${color};font-size:0.8rem;">${c.poverty_mean.toFixed(3)}</div>
+            </div>
+        `;
+    }).join("");
+    document.getElementById("country-list").innerHTML = html;
+}
+
+// Filter
+function passesFilter(val) {
+    if (activeFilter === "all") return true;
+    if (activeFilter === "low") return val < 0.2;
+    if (activeFilter === "moderate") return val >= 0.2 && val < 0.6;
+    if (activeFilter === "high") return val >= 0.6 && val < 0.8;
+    if (activeFilter === "extreme") return val >= 0.8;
+    return true;
+}
+
+function filterMap(type) {
+    activeFilter = type;
+    document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+    event.target.classList.add("active");
+    updateMapDisplay();
+}
+
+// Search
+document.getElementById("search-box").addEventListener("input", function(e) {
+    const query = e.target.value.toLowerCase();
+    const match = countriesData.find(c => c.country.toLowerCase().includes(query));
+    if (match) selectCountry(match);
+});
+
+// Init
+initMap();
+loadData();
+</script>
+</body>
+</html>
